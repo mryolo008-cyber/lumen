@@ -889,28 +889,27 @@ var LumenEngine = (function () {
   }
   var TT_AFF = ['Affiliate Commission', 'Affiliate partner commission', 'Affiliate commission deposit', 'Affiliate commission refund'];
   var TT_ADS = ['Affiliate Shop Ads commission', 'Affiliate Partner shop ads commission', 'GMV Max ad fee'];
-  function computeTT(src, overrides, month) {
-    overrides = overrides || {};
-    var ct = costTable(src.cost);
-    var inc = {}, shopAds = 0, gmv = [], reimb = 0, incOrders = 0;
-    (src.tt_income || []).forEach(function (r) {
+  var _PI = typeof WeakMap !== 'undefined' ? new WeakMap() : null, _PO = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function prepIncome(arr) {
+    var k = _PI && _PI.get(arr); if (k && k.len === arr.length) return k;
+    var inc = {}, other = [], n = 0;
+    arr.forEach(function (r) {
       var id = clean(r['Order/Adjustment ID']), type = clean(r['Transaction type']);
       if (!id || !/^\d+$/.test(id)) return;
-      if (type !== 'Order') {
-        var amt = num(r['Adjustment amount']) || num(r['Total settlement amount']);
-        if (/ads/i.test(type)) { if (month && monthOf(ttDate(r['Order settled time'])) !== month) return; if (!inc['ad:' + id]) { inc['ad:' + id] = 1; shopAds += -amt; gmv.push({ id: id, day: ttDate(r['Order settled time']), amt: -amt }); } }
-        else if (!inc['adj:' + id] && (!month || monthOf(ttDate(r['Order settled time'])) === month)) { inc['adj:' + id] = 1; reimb += amt; }
-        return;
-      }
+      if (type !== 'Order') { other.push({ id: id, ads: /ads/i.test(type), amt: num(r['Adjustment amount']) || num(r['Total settlement amount']), day: ttDate(r['Order settled time']) }); return; }
       if (inc[id]) return;
       var f = function (k) { return -num(r[k]); };
       var aff = TT_AFF.reduce(function (s, k) { return s + f(k); }, 0), ads = TT_ADS.reduce(function (s, k) { return s + f(k); }, 0);
       var tf = f('Transaction fee'), cm = f('TikTok Shop commission fee'), sh = f('Seller shipping fee'), total = f('Total Fees');
       inc[id] = { tf: tf, cm: cm, sh: sh, af: aff, ad: ads, sv: total - tf - cm - sh - aff - ads, total: total,
         sub: num(r['Subtotal after seller discounts']), rev: num(r['Total Revenue']), settle: num(r['Total settlement amount']), settled: ttDate(r['Order settled time']) };
-      incOrders++;
+      n++;
     });
-    var lines = (src.tt_orders || []).map(function (r) {
+    k = { len: arr.length, inc: inc, other: other, n: n }; if (_PI) _PI.set(arr, k); return k;
+  }
+  function prepOrders(arr) {
+    var k = _PO && _PO.get(arr); if (k && k.len === arr.length) return k.lines;
+    var lines = arr.map(function (r) {
       var oid = clean(r['Order ID']), qty = num(r['Quantity']);
       if (!/^\d+$/.test(oid) || !qty) return null;
       var sku = clean(r['Seller SKU']) || clean(r['SKU ID']);
@@ -918,6 +917,17 @@ var LumenEngine = (function () {
       return { oid: oid, done: ttDate(r['Created Time']), sku: sku, master: skuKey(sku).split(' ')[0] || '(—)',
         pname: clean(r['Product Name']), pn: norm(r['Product Name']), variation: clean(r['Variation']), qty: qty, gross: amt };
     }).filter(Boolean);
+    if (_PO) _PO.set(arr, { len: arr.length, lines: lines }); return lines;
+  }
+  function computeTT(src, overrides, month) {
+    overrides = overrides || {};
+    var ct = costTable(src.cost);
+    var shopAds = 0, gmv = [], reimb = 0, PI = prepIncome(src.tt_income || []), inc = PI.inc, incOrders = PI.n, used = {};
+    PI.other.forEach(function (x) {
+      if (x.ads) { if (month && monthOf(x.day) !== month) return; if (!used['ad:' + x.id]) { used['ad:' + x.id] = 1; shopAds += -x.amt; gmv.push({ id: x.id, day: x.day, amt: -x.amt }); } }
+      else if (!used['adj:' + x.id] && (!month || monthOf(x.day) === month)) { used['adj:' + x.id] = 1; reimb += x.amt; }
+    });
+    var lines = prepOrders(src.tt_orders || []).map(function (b) { var l = {}; for (var k in b) l[k] = b[k]; return l; });
     var exOrders = {}; if (month) lines = lines.filter(function (l) { if (monthOf(l.done) === month) return true; exOrders[l.oid] = 1; return false; });
     lines.sort(function (a, b) { return a.done < b.done ? -1 : a.done > b.done ? 1 : (a.oid < b.oid ? -1 : a.oid > b.oid ? 1 : 0); });
     var osum = {}, ocnt = {}; lines.forEach(function (l) { osum[l.oid] = (osum[l.oid] || 0) + l.gross; ocnt[l.oid] = (ocnt[l.oid] || 0) + 1; });
@@ -1093,6 +1103,7 @@ function toast(m,ok){if(LD.el){ldNote(m,ok===false?'warn':'ok');return}
 function recompute(){ensureMonth();const M=LumenEngine.months(S.src),mp=S.monthP||{};S.resS=S.src.orders&&M.shopee[mp.shopee]?LumenEngine.compute(S.src,S.over,mp.shopee):null;S.resT=S.src.tt_orders&&M.tiktok[mp.tiktok]?LumenEngine.computeTT(S.src,S.over,mp.tiktok):null;S.res=S.plat==='tiktok'?S.resT:S.resS;if(S.autoPlat){S.autoPlat=0;if(!S.res&&(S.resS||S.resT))setPlat(S.resS?'shopee':'tiktok')}}
 async function readFile(f){
   const buf=await f.arrayBuffer();let wb;
+  if(!/\.csv$/i.test(f.name)){try{const W=await FastXlsx.read(buf);if(W){for(const s of W.sheets){const rows=await W.load(s);const d=LumenEngine.detect(rows);if(d)return{kind:d.kind,rows:LumenEngine.objects(rows,d.header,d.map),pairs:LumenEngine.pairing(rows,d).map(p=>[p[0],p[1],XLSX.utils.encode_col(p[2])])}}return null}}catch(e){}}
   if(/\.csv$/i.test(f.name)){wb=XLSX.read(new TextDecoder('utf-8').decode(buf),{type:'string',raw:true})}else{wb=XLSX.read(buf,{type:'array'})}
   // some exports (e.g. TikTok income) declare a too-small sheet range; widen it to every cell actually present
   wb.SheetNames.forEach(n=>{const ws=wb.Sheets[n];if(!ws)return;let r=0,c=0;for(const k in ws){if(k[0]==='!')continue;const a=XLSX.utils.decode_cell(k);if(a.r>r)r=a.r;if(a.c>c)c=a.c}
@@ -1111,7 +1122,7 @@ function hideLoader(now){const w=LD.el||$('#ld');LD.el=null;if(!w)return;if(now)
 const tick=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
 async function addFiles(list){const bad=[],L=t();if(!list.length)return;
   showLoader(L.ldRead(list.length),L.ldStepsRead);await tick();
-  S.setId=null;let i=0;const plats={};let addedInc=0;for(const f of list){try{ldStep(0,8+i/list.length*62);await tick();const r=await readFile(f);if(r&&r.lumen){await restoreLumen(r.lumen,f.name);return}if(!r){bad.push(f.name)}else{const pk=platOf(r.kind);if(pk)plats[pk]=1;if(r.kind==='tt_income'&&S.src.tt_income&&S.src.tt_income.length){const seen=new Set(S.src.tt_income.map(x=>JSON.stringify(x))),add=r.rows.filter(x=>{const k=JSON.stringify(x);if(seen.has(k))return 0;seen.add(k);return 1});S.src.tt_income=S.src.tt_income.concat(add);const nm=S.files.tt_income.name.split(' + ');if(!nm.includes(f.name))nm.push(f.name);S.files.tt_income={name:nm.join(' + '),n:S.src.tt_income.length,pairs:S.files.tt_income.pairs||r.pairs}}else{S.src[r.kind]=r.rows;S.files[r.kind]={name:f.name,n:r.rows.length,pairs:r.pairs}}if(r.kind==='tt_income')addedInc=1}}catch(e){bad.push(f.name)}i++}
+  S.setId=null;let i=0,nd=0;const plats={};let addedInc=0;const reads=list.map(f=>readFile(f).then(r=>{nd++;ldStep(0,8+nd/list.length*62);return r},e=>{nd++;throw e}));reads.forEach(r=>r.catch(()=>{}));for(const f of list){try{const r=await reads[i];if(r&&r.lumen){await restoreLumen(r.lumen,f.name);return}if(!r){bad.push(f.name)}else{const pk=platOf(r.kind);if(pk)plats[pk]=1;if(r.kind==='tt_income'&&S.src.tt_income&&S.src.tt_income.length){const seen=new Set(S.src.tt_income.map(x=>JSON.stringify(x))),add=r.rows.filter(x=>{const k=JSON.stringify(x);if(seen.has(k))return 0;seen.add(k);return 1});S.src.tt_income=S.src.tt_income.concat(add);const nm=S.files.tt_income.name.split(' + ');if(!nm.includes(f.name))nm.push(f.name);S.files.tt_income={name:nm.join(' + '),n:S.src.tt_income.length,pairs:S.files.tt_income.pairs||r.pairs}}else{S.src[r.kind]=r.rows;S.files[r.kind]={name:f.name,n:r.rows.length,pairs:r.pairs}}if(r.kind==='tt_income')addedInc=1}}catch(e){bad.push(f.name)}i++}
   const pl=Object.keys(plats);if(pl.length)setPlat(pl.includes(S.plat)?S.plat:pl[0]);pickMonth(S.plat);
   ldStep(1,78);await tick();recompute();ldStep(2,92);const got=pl.map(p=>L.storedIn(p==='tiktok'?L.pTiktok:L.pShopee)).join(' · ');
   if(bad.length)ldNote(L.unknown+bad.join(', '),'warn');else if(got)ldNote(got,'ok');await finishLoader(bad.length?2600:1100);
@@ -1508,6 +1519,51 @@ async function exportCost(){const L=t(),R=S.res;if(!R)return;const K=LumenEngine
   const out=xFinish(XLSX.write(wb,{bookType:'xlsx',type:'array'}),[{y:1}]);
   const p=R.daily.length?R.daily[0].day+'_'+R.daily[R.daily.length-1].day:'';
   await saveBlob(out,'ITEM_COST_Lumen'+(p?'_'+p:'')+'.xlsx',L.expCostOk)}
+
+/* ---------- fast .xlsx reader: native unzip + streaming cell scan (falls back to SheetJS on anything unusual) ---------- */
+const FastXlsx=(typeof window!=="undefined"?window:globalThis).FastXlsx=(()=>{
+  const td=new TextDecoder('utf-8');
+  function entries(u8){const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=-1;
+    for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+    if(e<0)return null;const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+    for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)return null;const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),usz=dv.getUint32(p+24,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+      const name=td.decode(u8.subarray(p+46,p+46+nl));out[name.replace(/^\//,'')]={meth,csz,usz,off};p+=46+nl+xl+cl}
+    return out}
+  function raw(u8,ent){const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),o=ent.off;if(dv.getUint32(o,true)!==0x04034b50)throw 0;
+    const s=o+30+dv.getUint16(o+26,true)+dv.getUint16(o+28,true);return u8.subarray(s,s+ent.csz)}
+  function stream(u8,ent){const data=raw(u8,ent);if(ent.meth===0)return new Blob([data]).stream();if(ent.meth!==8)throw 0;return new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))}
+  async function text(u8,ent){const r=stream(u8,ent).getReader(),d=new TextDecoder('utf-8');let s='';for(;;){const {done,value}=await r.read();if(done)break;s+=d.decode(value,{stream:true})}return s+d.decode()}
+  const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+  const unesc=s=>s.indexOf('&')<0?s:s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g,(m,c)=>c[0]==='#'?String.fromCodePoint(c[1]==='x'?parseInt(c.slice(2),16):+c.slice(1)):ENT[c]);
+  function tOf(s){if(s.indexOf('<t')<0)return '';let out='',i=0;for(;;){const a=s.indexOf('<t',i);if(a<0)break;const c=s.charCodeAt(a+2);if(c!==62&&c!==32){i=a+2;continue}const b=s.indexOf('>',a);if(s[b-1]==='/'){i=b+1;continue}const e=s.indexOf('</t>',b);out+=s.slice(b+1,e);i=e+4}return unesc(out)}
+  function sst(x){const out=[];let i=0;for(;;){const a=x.indexOf('<si',i);if(a<0)break;const b=x.indexOf('>',a);if(x[b-1]==='/'){out.push('');i=b+1;continue}const e=x.indexOf('</si>',b);out.push(tOf(x.slice(b+1,e)));i=e+5}return out}
+  function col(ref){let c=0,i=0;for(;i<ref.length;i++){const k=ref.charCodeAt(i);if(k<65||k>90)break;c=c*26+k-64}return [c-1,+ref.slice(i)-1]}
+  async function sheet(u8,ent,ss){const rows=[];let maxC=0,carry='',autoR=-1,autoC=-1;const r=stream(u8,ent).getReader(),d=new TextDecoder('utf-8');
+    const take=(s,last)=>{let i=0,rr=-2,L=s.length;for(;;){
+      if(rr!==-1&&rr<i)rr=s.indexOf('<row',i);const cc=s.indexOf('<c',i);
+      if(cc<0&&rr<0){if(last)return L;const lt=s.lastIndexOf('<');return lt>=i?lt:L}
+      if(rr>=0&&(cc<0||rr<cc)){const q=s.indexOf('>',rr);if(q<0)return last?L:rr;const ra=s.indexOf(' r="',rr);if(ra>=0&&ra<q){const re=s.indexOf('"',ra+4);autoR=+s.slice(ra+4,re)-1}else autoR++;autoC=-1;i=q+1;rr=-2;continue}
+      if(cc+2>=L)return last?L:cc;const nc=s.charCodeAt(cc+2);if(nc!==32&&nc!==62&&nc!==47){i=cc+2;continue}
+      const q=s.indexOf('>',cc);if(q<0)return last?L:cc;let end,bs=-1,be=-1;
+      if(s.charCodeAt(q-1)===47){end=q+1}else{const e=s.indexOf('</c>',q);if(e<0)return last?L:cc;bs=q+1;be=e;end=e+4}
+      let c,rw;const ra=s.indexOf(' r="',cc);if(ra>=0&&ra<q){let k=ra+4,cn=0,ch;while((ch=s.charCodeAt(k))>=65&&ch<=90){cn=cn*26+ch-64;k++}c=cn-1;let rn=0;while((ch=s.charCodeAt(k))>=48&&ch<=57){rn=rn*10+ch-48;k++}rw=rn-1}else{c=autoC+1;rw=autoR}autoC=c;autoR=rw;
+      let t='n';const ta=s.indexOf(' t="',cc);if(ta>=0&&ta<q){t=s.slice(ta+4,s.indexOf('"',ta+4))}
+      let v='';
+      if(bs>=0){if(t==='inlineStr'){v=tOf(s.slice(bs,be))}else{const a=s.indexOf('<v>',bs);if(a>=0&&a<be){const s2=s.slice(a+3,s.indexOf('</v>',a));
+        if(t==='s')v=ss[+s2]==null?'':ss[+s2];else if(t==='str'||t==='e'||t==='d')v=unesc(s2);else if(t==='b')v=s2==='1';else{const n=Number(s2);v=isNaN(n)?unesc(s2):n}}}}
+      if(v!==''){let row=rows[rw];if(!row)row=rows[rw]=[];row[c]=v;if(c>maxC)maxC=c}
+      i=end}};
+    for(;;){const {done,value}=await r.read();const chunk=done?d.decode():d.decode(value,{stream:true});const s=carry?carry+chunk:chunk;const used=take(s,done);carry=used<s.length?s.slice(used):'';if(done)break;if(carry.length>8e6)throw 0}
+    const W=maxC+1;for(let k=0;k<rows.length;k++){const row=rows[k]||[];for(let j=0;j<W;j++)if(row[j]===undefined)row[j]='';rows[k]=row}
+    return rows}
+  async function read(buf){if(typeof DecompressionStream==='undefined')return null;const u8=new Uint8Array(buf);const E=entries(u8);if(!E||!E['xl/workbook.xml'])return null;
+    const wbx=await text(u8,E['xl/workbook.xml']),rel=E['xl/_rels/workbook.xml.rels']?await text(u8,E['xl/_rels/workbook.xml.rels']):'';
+    const rels={};rel.replace(/<Relationship\b[^>]*>/g,m=>{const id=/\bId="([^"]+)"/.exec(m),tg=/\bTarget="([^"]+)"/.exec(m);if(id&&tg)rels[id[1]]=tg[1];return m});
+    const sheets=[];wbx.replace(/<(?:\w+:)?sheet\b[^>]*>/g,m=>{const nm=/\bname="([^"]*)"/.exec(m),id=/\br:id="([^"]+)"/.exec(m)||/\bid="([^"]+)"/.exec(m);if(nm&&id&&rels[id[1]]){let p=rels[id[1]].replace(/^\//,'');if(!p.startsWith('xl/'))p='xl/'+p;sheets.push({name:unesc(nm[1]),path:p})}return m});
+    if(!sheets.length||sheets.some(s=>s.name==='_lumen'))return null;
+    const ss=E['xl/sharedStrings.xml']?sst(await text(u8,E['xl/sharedStrings.xml'])):[];
+    return {sheets,load:async s=>{const e=E[s.path];if(!e)return [];return sheet(u8,e,ss)}}}
+  return {read}})();
 
 /* ---------- platforms: Shopee / TikTok / total summary ---------- */
 IC.layers='<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>';
