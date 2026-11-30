@@ -584,6 +584,11 @@ b.neg,.sgh b.neg{color:var(--neg)}b.cst{color:#F4C45A}b.acc{color:#9AA6FF}
 @media (max-width:760px){.xiig{grid-template-columns:minmax(0,1fr)}}
 .xpo td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:620px){.xpo col:first-child{width:50%!important}.xpo td:first-child{font-size:11.5px!important}}
+.ychart{width:100%;height:auto;display:block}.yax{font:500 10.5px 'Geist Mono';fill:#6F7891}
+.xyear .cxs{gap:12px}.ytbl tr.yrow{cursor:pointer}.ytbl tr.yrow:focus-visible td{outline:none;background:rgba(139,155,255,.08)}
+.ytbl tfoot td{border-top:1px solid rgba(255,255,255,.12);background:rgba(64,217,154,.06);padding-top:12px;padding-bottom:12px;font-weight:600}
+.yleg{display:flex;gap:18px;margin:8px 4px 0;font-size:12px;color:var(--mut)}.yleg span{display:inline-flex;align-items:center;gap:7px}.yleg i{width:10px;height:10px;border-radius:3px;display:inline-block}.yleg i.ln{width:16px;height:3px;border-radius:2px;background:#52E0A6}
+@media (max-width:620px){.yax{font-size:17px}}
 </style>
 </head>
 <body>
@@ -1113,12 +1118,12 @@ async function addFiles(list){const bad=[],L=t();if(!list.length)return;
   S.last='';if(location.hash!=='#upload')location.hash='upload';else render()}
 async function buildReport(){const L=t();showLoader(L.ldBuild,L.ldStepsBuild);ldStep(0,30);await tick();await new Promise(r=>setTimeout(r,250));ldStep(1,70);await tick();await finishLoader(1100);S.last='';location.hash='overview'}
 
-const views=['upload','saved','overview','skus','insights','costs','payout','total'];
-const APPV=['overview','skus','insights','costs','payout','total'];
+const views=['upload','saved','overview','skus','insights','costs','payout','year','total'];
+const APPV=['overview','skus','insights','costs','payout','year','total'];
 function view(){const h=location.hash.slice(1);if(h==='saved')return 'upload';if(h==='total')return anyRes()?'total':'upload';if(views.includes(h))return (!anyRes()&&APPV.includes(h))?'upload':h;return anyRes()?'overview':'upload'}
-function period(){if(S.month&&anyRes())return monthRange(S.month);if(location.hash==='#total')return totalPeriod();const R=S.res;return R&&R.daily.length?`${R.daily[0].day} – ${R.daily[R.daily.length-1].day}`:''}
+function period(){if(location.hash==='#year'&&anyRes()){const D=yearData();return D&&D.rows.length?`${D.rows[0].m}-01 – ${D.rows[D.rows.length-1].m}-${String(monthDays(D.rows[D.rows.length-1].m)).padStart(2,'0')}`:''}if(S.month&&anyRes())return monthRange(S.month);if(location.hash==='#total')return totalPeriod();const R=S.res;return R&&R.daily.length?`${R.daily[0].day} – ${R.daily[R.daily.length-1].day}`:''}
 function top(title,extra){const L=t(),p=period();
-  return `<div><h1>${esc(title)}</h1>${p?(S.month&&anyRes()?`<div class="period">${monthSel()}</div>`:`<div class="period"><i></i><span class="num">${esc(p)}</span></div>`):`<div class="period" style="color:var(--dim)">${esc(L.noFiles)}</div>`}</div><div class="tools">${extra||''}</div>`}
+  return `<div><h1>${esc(title)}</h1>${p?(S.month&&anyRes()&&location.hash!=='#year'?`<div class="period">${monthSel()}</div>`:`<div class="period"><i></i><span class="num">${esc(p)}</span></div>`):`<div class="period" style="color:var(--dim)">${esc(L.noFiles)}</div>`}</div><div class="tools">${extra||''}</div>`}
 const langBtn=()=>`<button type="button" class="lb" data-lang="${lang==='zh'?'en':'zh'}" aria-label="${lang==='zh'?'Switch to English':'切换到中文'}" title="${lang==='zh'?'English':'中文'}">${ic('globe',15)}<span>${lang==='zh'?'EN':'中文'}</span></button>`;
 const saveBtn=()=>`<button type="button" class="btn" data-act="save">${ic('save',16)}${esc(t().save)}</button>`;
 const expBtn=()=>`<button type="button" class="btn" data-act="expcost">${ic('costs',16)}${esc(t().expCost)}</button><button type="button" class="btn" data-act="export">${ic('dl',16)}${esc(t().export)}</button>`;
@@ -1327,13 +1332,13 @@ function animate(m){m.classList.remove('anim');void m.offsetWidth;m.classList.ad
 function render(){const L=t(),v=view();if(v==='total')alignTotal();document.documentElement.lang=lang==='zh'?'zh':'en';
   const R=S.res,badge={saved:Saves.list.length,insights:R?R.insights.loss.length+R.insights.adHeavy.length:0,payout:R&&R.tot.unsetOrders?R.tot.unsetOrders:0,costs:R?R.tot.missingSkus:0};
   const appMode=APPV.includes(v)&&anyRes();document.body.classList.toggle('start',!appMode);
-  $('#nav').innerHTML=!appMode?'':sidePlat(v)+`<div class="sect">${esc(L.sect)}</div>`+APPV.filter(k=>k!=='total'&&(k!=='payout'||S.plat==='tiktok')).map(k=>`<a class="nav ${v===k?'on':''}" href="#${k}">${ic(k,18)}<span>${esc(L[k])}</span>${badge[k]?`<span class="badge ${k==='saved'?'b2':''}">${badge[k]}</span>`:''}</a>`).join('')+`<div class="sect">${esc(L.pTotal)}</div><a class="nav ${v==='total'?'on':''}" href="#total">${ic('layers',18)}<span>${esc(L.totT)}</span></a>`;
+  $('#nav').innerHTML=!appMode?'':sidePlat(v)+`<div class="sect">${esc(L.sect)}</div>`+APPV.filter(k=>k!=='total'&&(k!=='payout'||S.plat==='tiktok')).map(k=>`<a class="nav ${v===k?'on':''}" href="#${k}">${ic(k==='year'?'cal':k,18)}<span>${esc(L[k])}</span>${badge[k]?`<span class="badge ${k==='saved'?'b2':''}">${badge[k]}</span>`:''}</a>`).join('')+`<div class="sect">${esc(L.pTotal)}</div><a class="nav ${v==='total'?'on':''}" href="#total">${ic('layers',18)}<span>${esc(L.totT)}</span></a>`;
   const n=KINDS.filter(k=>S.files[k]).length;
   const cur=S.setId&&Saves.list.find(s=>s.id===S.setId);
   $('#shop').innerHTML=appMode?`<span class="splat" style="color:${PLC[v==='total'?'total':S.plat][0]}">${esc(v==='total'?L.pTotal:(S.plat==='tiktok'?L.pTiktok:L.pShopee))}</span><b>${esc(cur?cur.name:(v==='total'?L.pTotalS:L.files(n)))}</b>${period()?`<span class="num">${esc(period())}</span>`:''}${v==='total'?'':`<div class="bar">${KINDS.map(k=>`<i class="${S.files[k]?'on':''}"></i>`).join('')}</div>`}<div class="srow"><span class="dim">${esc(L.langL)}</span>${langBtn()}</div>`:`<b>${esc(L.privT)}</b><span>${esc(L.privS)}</span>`;
-  const title=v==='total'?L.totT:({upload:L.uTitle,saved:L.savedT,overview:L.overview,skus:L.skus,insights:L.insights,costs:L.costT,payout:L.payout}[v]+(appMode?` · ${S.plat==='tiktok'?L.pTiktok:L.pShopee}`:''));
+  const title=v==='total'?L.totT:({upload:L.uTitle,saved:L.savedT,overview:L.overview,skus:L.skus,insights:L.insights,costs:L.costT,payout:L.payout,year:L.year}[v]+(appMode?` · ${S.plat==='tiktok'?L.pTiktok:L.pShopee}`:''));
   $('#top').innerHTML=appMode?top(title,saveBtn()+(v==='total'?`<button type="button" class="btn" data-act="exptotal">${ic('dl',16)}${esc(L.export)}</button>`:(R?expBtn():''))):`<div class="tbrand"><span class="logo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0A0D18" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 18 L10 11 L14 14 L20 6"/><path d="M15 6 H20 V11"/></svg></span>Lumen <b>真利</b></div><div class="tools">${langBtn()}</div>`;
-  const fn={upload:vUpload,saved:vSaved,overview:vOverview,skus:vSkus,insights:vInsights,costs:vCosts,payout:vPayout,total:vTotal}[v];
+  const fn={upload:vUpload,saved:vSaved,overview:vOverview,skus:vSkus,insights:vInsights,costs:vCosts,payout:vPayout,year:vYear,total:vTotal}[v];
   const keep=document.activeElement&&document.activeElement.id;const pos=keep&&document.activeElement.selectionStart;
   const m=$('#main');const go=S.last!==v&&!matchMedia('(prefers-reduced-motion: reduce)').matches;S.last=v;
   m.innerHTML=fn();
@@ -1775,6 +1780,74 @@ Object.assign(X.en,{wSH:'Shipping',wU2:'Ads commission',wU3:'Ads',stGross:tk=>tk
   stGrpFee:tk=>tk?'Deducted by TikTok':'Deducted by Shopee',stGrpCost:'Your own costs',wfT2:'Full deduction breakdown',paidAmtT:'Settled order value',pendAmtT:'Unsettled order value'});
 
 Object.assign(X.zh,{stNetOf:p=>`= 订单金额的 ${p}`,stLegFee:tk=>tk?'TikTok 扣费':'平台扣费'});Object.assign(X.en,{stNetOf:p=>`= ${p} of order value`,stLegFee:tk=>tk?'TikTok fees':'Platform fees'});
+
+/* ---------- 年度报告：同一年里每个有资料的月份分别计算，再加总 ---------- */
+Object.assign(X.zh,{year:'年度报告',yrT:y=>`${y} 年度报告`,yrMeta:(n,a,b)=>`共 ${n} 个月 · ${a}–${b}`,yrPart:n=>`只有 ${n} 个月的资料，按现有月份计算`,yrNet:'全年真实净利',yrMargin:'全年净利率',yrSub:(r,o)=>`营业额 RM ${r} · ${o} 张订单`,yrAvg:'月均净利',yrBest:'最好的月份',yrWorst:'最差的月份',yrChart:'每月营业额与真实净利',yrMonths:'每月明细',yrMonthsS:'点任何一个月，直接打开那个月的总览',yrTop:'全年盈利产品',yrTopS:'按全年真实净利排序，所有月份加总',yrTotal:'全年合计',yrH:['月份','订单','营业额','扣费','货品成本','真实净利','净利率'],yrUnset:'未到账',yrMiss:n=>`${n} 个产品有 SKU 缺成本，净利偏高`,yrCalc:'正在计算年度报告',yrSteps:['逐月计算','加总全年','整理报告'],mShort:m=>`${+m.slice(5)}月`});
+Object.assign(X.en,{year:'Annual report',yrT:y=>`${y} annual report`,yrMeta:(n,a,b)=>`${n} months · ${a}–${b}`,yrPart:n=>`Only ${n} months of data — totals use the months available`,yrNet:'Full-year true profit',yrMargin:'Full-year margin',yrSub:(r,o)=>`Revenue RM ${r} · ${o} orders`,yrAvg:'Monthly average profit',yrBest:'Best month',yrWorst:'Weakest month',yrChart:'Monthly revenue and true profit',yrMonths:'Month by month',yrMonthsS:'Click any month to open its overview',yrTop:'Most profitable products this year',yrTopS:'Ranked by full-year true profit, all months combined',yrTotal:'Full year',yrH:['Month','Orders','Revenue','Deductions','Product cost','True profit','Margin'],yrUnset:'Pending',yrMiss:n=>`${n} products have SKUs without cost — profit reads high`,yrCalc:'Building annual report',yrSteps:['Month by month','Full-year totals','Laying out'],mShort:m=>new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleString('en-GB',{month:'short'})});
+
+const YC={};
+function yearKey(p){const s=S.src,k=p==='tiktok'?['tt_orders','tt_income']:['orders','conv','ads'];return p+'|'+k.map(x=>(s[x]||[]).length).join(',')+'|'+(s.cost||[]).length+'|'+JSON.stringify(S.over||{})}
+function yearsOf(p){const ms=Object.keys(LumenEngine.months(S.src)[p]||{}).sort();const ys=[...new Set(ms.map(m=>m.slice(0,4)))];return {ms,ys}}
+function curYear(p){const {ys}=yearsOf(p);if(!ys.length)return '';if(!S.year||!ys.includes(S.year))S.year=ys[ys.length-1];return S.year}
+async function buildYear(p,y){const L=t(),key=yearKey(p)+'|'+y;if(YC[key])return YC[key];
+  const ms=yearsOf(p).ms.filter(m=>m.startsWith(y));showLoader(L.yrCalc,L.yrSteps);await tick();
+  const rows=[],prod={};let i=0;
+  for(const m of ms){ldStep(0,6+i/ms.length*80);await tick();
+    const R=p==='tiktok'?LumenEngine.computeTT(S.src,S.over,m):LumenEngine.compute(S.src,S.over,m);i++;if(!R)continue;const tt=R.tot;
+    rows.push({m,orders:tt.orders||0,rev:tt.rev||0,ded:tt.ded||0,cost:tt.cost||0,net2:tt.net2||0,unset:tt.unsetOrders||0,miss:tt.missingSkus||0});
+    R.masters.forEach(x=>{const o=prod[x.code]||(prod[x.code]={code:x.code,pname:x.pname,rev:0,net2:0,units:0,miss:0});o.rev+=x.rev;o.net2+=x.net2;o.units+=x.units||0;if(x.missingSkus)o.miss=1})}
+  ldStep(1,90);await tick();
+  const T=rows.reduce((a,r)=>{for(const k of ['orders','rev','ded','cost','net2','unset'])a[k]+=r[k];return a},{orders:0,rev:0,ded:0,cost:0,net2:0,unset:0});
+  const products=Object.values(prod).sort((a,b)=>b.net2-a.net2);
+  const out={p,y,rows,T,products};YC[key]=out;ldStep(2,96);await finishLoader(700);return out}
+function yearData(){const p=S.plat,y=curYear(p);return YC[yearKey(p)+'|'+y]||null}
+async function ensureYear(){const p=S.plat,y=curYear(p);if(!y||yearData())return;await buildYear(p,y);S.last='';render()}
+
+function yearChart(rows,L){const W=880,H=230,pl=52,pr=14,pt=14,pb=30,n=rows.length||1,cw=(W-pl-pr)/n;
+  const mx=Math.max(...rows.map(r=>r.rev),1),mn=Math.min(0,...rows.map(r=>r.net2)),Y=v=>pt+(H-pt-pb)*(1-(v-mn)/(mx-mn||1));
+  const g=[0,.25,.5,.75,1].map(f=>mn+(mx-mn)*f);
+  const bars=rows.map((r,i)=>{const x=pl+i*cw+cw*.2,w=cw*.6;return `<rect x="${x.toFixed(1)}" y="${Y(r.rev).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0)-Y(r.rev)).toFixed(1)}" rx="4" fill="url(#ygb)"><title>${esc(L.mShort(r.m))} · RM ${f2(r.rev)}</title></rect>`}).join('');
+  const pts=rows.map((r,i)=>[pl+i*cw+cw/2,Y(r.net2)]);
+  const line=pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
+  const dots=pts.map((q,i)=>`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3.6" fill="#0B0F19" stroke="${rows[i].net2<0?'#FF8F73':'#52E0A6'}" stroke-width="2"><title>${esc(L.mShort(rows[i].m))} · ${esc(L.kTP)} RM ${f2(rows[i].net2)}</title></circle>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="ychart" role="img" aria-label="${esc(L.yrChart)}"><defs><linearGradient id="ygb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8B9BFF" stop-opacity=".85"/><stop offset="1" stop-color="#5B6BE0" stop-opacity=".25"/></linearGradient></defs>
+    ${g.map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="rgba(255,255,255,.06)"/><text x="${pl-8}" y="${(Y(v)+3.5).toFixed(1)}" text-anchor="end" class="yax">${v>=1000?(v/1000).toFixed(v>=10000?0:1)+'k':Math.round(v)}</text>`).join('')}
+    ${bars}<path d="${line}" fill="none" stroke="#52E0A6" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}
+    ${rows.map((r,i)=>`<text x="${(pl+i*cw+cw/2).toFixed(1)}" y="${H-9}" text-anchor="middle" class="yax">${esc(L.mShort(r.m))}</text>`).join('')}</svg>
+    <div class="yleg"><span><i style="background:#8B9BFF"></i>${esc(L.kRev)}</span><span><i class="ln"></i>${esc(L.kTP)}</span></div>`}
+
+function vYear(){const L=t(),p=S.plat,{ys}=yearsOf(p),y=curYear(p),D=yearData();
+  if(!y)return noPlatData();
+  if(!D){setTimeout(ensureYear,0);return `<section class="card xpanel" style="min-height:240px"></section>`}
+  const {rows,T,products}=D,n=rows.length,tk=p==='tiktok',margin=T.rev?T.net2/T.rev:0,avg=n?T.net2/n:0;
+  const best=rows.reduce((a,r)=>r.net2>a.net2?r:a,rows[0]),worst=rows.reduce((a,r)=>r.net2<a.net2?r:a,rows[0]),mxN=Math.max(...rows.map(r=>Math.abs(r.net2)),1);
+  const missN=products.filter(x=>x.miss).length;
+  const ychips=ys.length>1?`<div class="chips xchips">${ys.map(v=>`<button type="button" class="chip ${v===y?'on':''}" data-year="${v}">${v}</button>`).join('')}</div>`:'';
+  const head=`${bgWaves('rgba(154,166,255,.05)','rgba(64,217,154,.04)')}<div class="xhd"><div><span class="xtag">YEAR</span><h2>${esc(L.yrT(y))}</h2></div>${ychips||`<span class="xmeta num">${esc(L.yrMeta(n,L.mShort(rows[0].m),L.mShort(rows[n-1].m)))}</span>`}</div>`;
+  const strip=`<div class="cx1">${gauge2(Math.max(0,Math.min(1,margin)),L.yrMargin)}
+    <div class="cxn"><div class="cxe"><span>${esc(L.yrNet)}</span><em>FULL YEAR</em></div><div class="xv num big ${T.net2<0?'neg':'pos'}"><small>RM</small><span data-count="${T.net2}">${f2(T.net2)}</span></div><div class="xsub">${esc(L.yrSub(f2(T.rev),f0(T.orders)))}</div>
+      ${n<12?`<div class="cxw" style="color:#C3CBFF;background:rgba(139,155,255,.09);border-color:rgba(139,155,255,.25)">${ic('cal',11,'#9AA6FF',2.4)}${esc(L.yrPart(n))}</div>`:''}${missN?`<div class="cxw">${ic('alert',11,'#F4C45A',2.4)}${esc(L.yrMiss(missN))}</div>`:''}</div>
+    <div class="cxs">
+      <div class="cxr"><div class="cxh"><i class="sd" style="background:#9AA6FF;color:#9AA6FF"></i><span>${esc(L.yrAvg)}</span><b class="num" style="color:#C3CBFF">${f2(avg)}</b></div><div class="cxt"><span class="cxbar"><i style="width:${(Math.max(0,avg)/mxN*100).toFixed(1)}%;background:linear-gradient(90deg,#6F7FF0,#AEB8FF)"></i></span><em class="num">${esc(L.yrMeta(n,L.mShort(rows[0].m),L.mShort(rows[n-1].m)))}</em></div></div>
+      <div class="cxr"><div class="cxh"><i class="sd" style="background:#52E0A6;color:#52E0A6"></i><span>${esc(L.yrBest)} · ${esc(L.mShort(best.m))}</span><b class="num pos">${f2(best.net2)}</b></div><div class="cxt"><span class="cxbar"><i style="width:${(Math.max(0,best.net2)/mxN*100).toFixed(1)}%;background:linear-gradient(90deg,#23B57C,#7CF0C5)"></i></span><em class="num">${esc(L.marginL)} ${pc(best.rev?best.net2/best.rev:0)}</em></div></div>
+      <div class="cxr"><div class="cxh"><i class="sd" style="background:#F4C45A;color:#F4C45A"></i><span>${esc(L.yrWorst)} · ${esc(L.mShort(worst.m))}</span><b class="num ${worst.net2<0?'neg':''}" style="${worst.net2<0?'':'color:#F4C45A'}">${f2(worst.net2)}</b></div><div class="cxt"><span class="cxbar"><i style="width:${(Math.abs(worst.net2)/mxN*100).toFixed(1)}%;background:${worst.net2<0?'#FF8F73':'#F4C45A'}"></i></span><em class="num">${esc(L.marginL)} ${pc(worst.rev?worst.net2/worst.rev:0)}</em></div></div>
+    </div></div>`;
+  const chart=`<div class="sech"><div><span>${esc(L.yrChart)}</span><em>MONTHLY</em></div></div><div class="scol dcol">${yearChart(rows,L)}</div>`;
+  const H=L.yrH.slice();if(tk)H.splice(6,0,L.yrUnset);
+  const cell=(r,isT)=>{const mg=r.rev?r.net2/r.rev:0;const c=[`<td style="text-align:left">${isT?`<b>${esc(L.yrTotal)}</b>`:`<b>${esc(L.mLabel(r.m))}</b>`}</td>`,`<td class="num h3">${f0(r.orders)}</td>`,`<td class="num">${f2(r.rev)}</td>`,`<td class="num h2" style="color:#FF8F73">−${f2(r.ded)}</td>`,`<td class="num h2" style="color:#F4C45A">−${f2(r.cost)}</td>`,`<td class="num" style="font-weight:600;color:${r.net2<0?'var(--neg)':'#5BE8B0'}">${f2(r.net2)}</td>`,`<td class="num h3">${pc(mg)}</td>`];if(tk)c.splice(6,0,`<td class="num h3" style="color:${r.unset?'var(--warn)':'var(--dim)'}">${f0(r.unset)}</td>`);return c.join('')};
+  const cls=['','h3','','h2','h2','','h3'];if(tk)cls.splice(6,0,'h3');
+  const table=`<div class="scol xtbl"><div class="tbl fit"><table class="ytbl"><thead><tr>${H.map((h,i)=>`<th class="${cls[i]}" style="${i?'':'text-align:left'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="m yrow" data-ymonth="${r.m}" tabindex="0">${cell(r)}</tr>`).join('')}</tbody><tfoot><tr class="ytot">${cell(T,1)}</tr></tfoot></table></div></div>`;
+  const top=products.slice(0,10),half=Math.ceil(top.length/2),medal=['#F4C45A','#C9D1E4','#D99A6C'];
+  const prow=(m,i)=>`<a href="#skus" class="trw" data-open="${esc(m.code)}"><span class="rk" style="${i<3?`color:${medal[i]};border-color:${medal[i]}66;background:${medal[i]}18`:''}">${i+1}</span><span class="tnm"><b class="code">${esc(m.code)}</b><span>${esc(shortName(m.pname||''))}</span>${m.miss?ic('alert',12,'#F4C45A',2.2):''}</span><span class="tsc num">${pc(m.rev?m.net2/m.rev:0)}</span><b class="num ${m.net2<0?'neg':'pos'}">${f2(m.net2)}</b></a>`;
+  const hdr=`<div class="trh"><span>#</span><span>${esc(L.tProd)}</span><span>${esc(L.tMarginS)}</span><span>${esc(L.tProfit)}</span></div>`;
+  return `<section class="card xpanel xyear">${head}${strip}${chart}</section>
+  <section class="card xpanel xsec">${bgWaves('rgba(64,217,154,.04)','rgba(154,166,255,.04)')}<div class="xhd"><div><span class="xtag">MONTHS</span><div><h2>${esc(L.yrMonths)}</h2><div class="xsubh">${esc(L.yrMonthsS)}</div></div></div></div>${table}</section>
+  <section class="card xpanel xtop xsec">${bgWaves('rgba(244,196,90,.04)','rgba(64,217,154,.04)')}<div class="xhd"><div><span class="xtag">RANK</span><div><h2>${esc(L.yrTop)}</h2><div class="xsubh">${esc(L.yrTopS)}</div></div></div></div>
+  <div class="stc trk" style="margin-top:0"><div class="scol">${hdr}${top.slice(0,half).map((m,i)=>prow(m,i)).join('')}</div>${top.length>half?`<div class="scol">${hdr}${top.slice(half).map((m,i)=>prow(m,i+half)).join('')}</div>`:''}</div></section>`}
+
+document.addEventListener('click',e=>{const yb=e.target.closest('[data-year]');if(yb){S.year=yb.dataset.year;S.last='';render();return}
+  const r=e.target.closest('[data-ymonth]');if(r){setMonth(r.dataset.ymonth);recompute();location.hash='overview'}});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const r=e.target.closest&&e.target.closest('[data-ymonth]');if(r){setMonth(r.dataset.ymonth);recompute();location.hash='overview'}});
 
 /* ---------- styled Excel exports (xlsx-js-style) ---------- */
 Object.assign(X.zh,{expOk:'营销报告已导出',xT:'Lumen 真利 · 营销报告',xPer:'期间',xGen:'生成于',xKRev:'营业额',xKNet:'真实净利',xKMg:'利润率',xKOrd:'订单',xKUnits:'销量',
